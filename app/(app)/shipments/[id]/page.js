@@ -8,6 +8,8 @@ import { ShipmentActions } from '@/components/app/shipment-actions';
 import { DocumentsTab } from '@/components/app/documents-tab';
 import { ExtractionTab } from '@/components/app/extraction-tab';
 import { ReviewTab } from '@/components/app/review-tab';
+import { GeneratedDocsTab } from '@/components/app/generated-docs-tab';
+import { ChecklistTab } from '@/components/app/checklist-tab';
 import { ArrowLeft, Clock, ShieldCheck, FileCheck2, ListChecks, History } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -50,14 +52,14 @@ export default async function ShipmentDetailPage({ params }) {
 
   if (!shipment) return notFound();
 
-  const [{ data: logs }, { data: documents }, { data: subscription }, { data: extracted }, { data: reviewed }] = await Promise.all([
+  const [{ data: logs }, { data: documents }, { data: subscription }, { data: extracted }, { data: reviewed }, { data: generatedDocs }, { data: checklist }] = await Promise.all([
     supabase
       .from('audit_logs')
       .select('*')
       .eq('user_id', user.id)
       .or(`entity_id.eq.${shipment.id},metadata->>shipment_id.eq.${shipment.id}`)
       .order('created_at', { ascending: false })
-      .limit(30),
+      .limit(40),
     supabase
       .from('documents')
       .select('*')
@@ -79,6 +81,18 @@ export default async function ShipmentDetailPage({ params }) {
       .maybeSingle(),
     supabase
       .from('reviewed_fields')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('shipment_id', shipment.id)
+      .maybeSingle(),
+    supabase
+      .from('generated_documents')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('shipment_id', shipment.id)
+      .order('updated_at', { ascending: false }),
+    supabase
+      .from('compliance_checklists')
       .select('*')
       .eq('user_id', user.id)
       .eq('shipment_id', shipment.id)
@@ -170,8 +184,16 @@ export default async function ShipmentDetailPage({ params }) {
             initialExtraction={extracted || null}
           />
         </TabsContent>
-        <TabsContent value="generated"><Soon icon={FileCheck2}   title="Generated documents"     description="Auto-generate Commercial Invoice, Packing List and COO from your verified data — every field consistent across all documents." /></TabsContent>
-        <TabsContent value="checklist"><Soon icon={ListChecks}   title="Export checklist"        description="A per-buyer-country checklist of every document, declaration and signature required. Tick off what's done." /></TabsContent>
+        <TabsContent value="generated">
+          <GeneratedDocsTab
+            shipment={shipment}
+            initialDocuments={generatedDocs || []}
+            initialSource={generatedDocs?.[0]?.source_data_type || null}
+          />
+        </TabsContent>
+        <TabsContent value="checklist">
+          <ChecklistTab checklist={checklist || null} />
+        </TabsContent>
 
         <TabsContent value="audit">
           <Card className="border-slate-200 shadow-none">
