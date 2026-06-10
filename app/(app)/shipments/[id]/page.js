@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StatusBadge } from '@/components/app/status-badge';
 import { ShipmentActions } from '@/components/app/shipment-actions';
-import { ArrowLeft, Clock, FileText, Sparkles, ShieldCheck, FileCheck2, ListChecks, History } from 'lucide-react';
+import { DocumentsTab } from '@/components/app/documents-tab';
+import { ArrowLeft, Clock, Sparkles, ShieldCheck, FileCheck2, ListChecks, History } from 'lucide-react';
 import { format } from 'date-fns';
 
 export const dynamic = 'force-dynamic';
@@ -47,13 +48,26 @@ export default async function ShipmentDetailPage({ params }) {
 
   if (!shipment) return notFound();
 
-  const { data: logs } = await supabase
-    .from('audit_logs')
-    .select('*')
-    .eq('user_id', user.id)
-    .eq('entity_id', shipment.id)
-    .order('created_at', { ascending: false })
-    .limit(20);
+  const [{ data: logs }, { data: documents }, { data: subscription }] = await Promise.all([
+    supabase
+      .from('audit_logs')
+      .select('*')
+      .eq('user_id', user.id)
+      .or(`entity_id.eq.${shipment.id},metadata->>shipment_id.eq.${shipment.id}`)
+      .order('created_at', { ascending: false })
+      .limit(30),
+    supabase
+      .from('documents')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('shipment_id', shipment.id)
+      .order('uploaded_at', { ascending: false }),
+    supabase
+      .from('subscriptions')
+      .select('documents_used, documents_quota')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -118,7 +132,14 @@ export default async function ShipmentDetailPage({ params }) {
           </div>
         </TabsContent>
 
-        <TabsContent value="documents"><Soon icon={FileText}    title="Document upload"        description="Upload your Proforma Invoice, Commercial Invoice, Packing List, BL and more. Stored securely with per-user access controls." /></TabsContent>
+        <TabsContent value="documents">
+          <DocumentsTab
+            userId={user.id}
+            shipment={shipment}
+            subscription={subscription}
+            initialDocuments={documents || []}
+          />
+        </TabsContent>
         <TabsContent value="extraction"><Soon icon={Sparkles}    title="AI extraction"           description="Auto-extract buyer, line items, HS codes, totals and incoterms from your documents using AI — no manual re-typing." /></TabsContent>
         <TabsContent value="review"><Soon icon={ShieldCheck}     title="Compliance review"       description="Catch inconsistencies between PI, Invoice, Packing List and BL. Flag missing CBAM, REX, COO fields before customs does." /></TabsContent>
         <TabsContent value="generated"><Soon icon={FileCheck2}   title="Generated documents"     description="Auto-generate Commercial Invoice, Packing List and COO from your verified data — every field consistent across all documents." /></TabsContent>
@@ -135,15 +156,26 @@ export default async function ShipmentDetailPage({ params }) {
                 <p className="text-sm text-slate-600">No activity yet for this shipment.</p>
               ) : (
                 <ul className="space-y-3">
-                  {logs.map((l) => (
-                    <li key={l.id} className="flex items-start gap-3 text-sm">
-                      <div className="mt-1 h-1.5 w-1.5 rounded-full bg-slate-400"/>
-                      <div>
-                        <div className="text-slate-900">{l.action}{l.metadata?.status ? <span className="text-slate-500"> → {l.metadata.status}</span> : null}</div>
-                        <div className="text-xs text-slate-500">{format(new Date(l.created_at), 'd MMM yyyy, HH:mm')}</div>
-                      </div>
-                    </li>
-                  ))}
+                  {logs.map((l) => {
+                    const detail =
+                      l.metadata?.original_filename ||
+                      l.metadata?.status ||
+                      null;
+                    return (
+                      <li key={l.id} className="flex items-start gap-3 text-sm">
+                        <div className="mt-1 h-1.5 w-1.5 rounded-full bg-slate-400" />
+                        <div className="min-w-0">
+                          <div className="text-slate-900">
+                            <span className="font-medium">{l.action}</span>
+                            {detail ? <span className="text-slate-500"> · {detail}</span> : null}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {format(new Date(l.created_at), 'd MMM yyyy, HH:mm')}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </CardContent>
