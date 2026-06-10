@@ -6,7 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StatusBadge } from '@/components/app/status-badge';
 import { ShipmentActions } from '@/components/app/shipment-actions';
 import { DocumentsTab } from '@/components/app/documents-tab';
-import { ArrowLeft, Clock, Sparkles, ShieldCheck, FileCheck2, ListChecks, History } from 'lucide-react';
+import { ExtractionTab } from '@/components/app/extraction-tab';
+import { ReviewTab } from '@/components/app/review-tab';
+import { ArrowLeft, Clock, ShieldCheck, FileCheck2, ListChecks, History } from 'lucide-react';
 import { format } from 'date-fns';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +50,7 @@ export default async function ShipmentDetailPage({ params }) {
 
   if (!shipment) return notFound();
 
-  const [{ data: logs }, { data: documents }, { data: subscription }] = await Promise.all([
+  const [{ data: logs }, { data: documents }, { data: subscription }, { data: extracted }, { data: reviewed }] = await Promise.all([
     supabase
       .from('audit_logs')
       .select('*')
@@ -66,6 +68,20 @@ export default async function ShipmentDetailPage({ params }) {
       .from('subscriptions')
       .select('documents_used, documents_quota')
       .eq('user_id', user.id)
+      .maybeSingle(),
+    supabase
+      .from('extracted_fields')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('shipment_id', shipment.id)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('reviewed_fields')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('shipment_id', shipment.id)
       .maybeSingle(),
   ]);
 
@@ -140,8 +156,20 @@ export default async function ShipmentDetailPage({ params }) {
             initialDocuments={documents || []}
           />
         </TabsContent>
-        <TabsContent value="extraction"><Soon icon={Sparkles}    title="AI extraction"           description="Auto-extract buyer, line items, HS codes, totals and incoterms from your documents using AI — no manual re-typing." /></TabsContent>
-        <TabsContent value="review"><Soon icon={ShieldCheck}     title="Compliance review"       description="Catch inconsistencies between PI, Invoice, Packing List and BL. Flag missing CBAM, REX, COO fields before customs does." /></TabsContent>
+        <TabsContent value="extraction">
+          <ExtractionTab
+            shipment={shipment}
+            documents={documents || []}
+            initialExtraction={extracted || null}
+          />
+        </TabsContent>
+        <TabsContent value="review">
+          <ReviewTab
+            shipment={shipment}
+            initialReviewed={reviewed || null}
+            initialExtraction={extracted || null}
+          />
+        </TabsContent>
         <TabsContent value="generated"><Soon icon={FileCheck2}   title="Generated documents"     description="Auto-generate Commercial Invoice, Packing List and COO from your verified data — every field consistent across all documents." /></TabsContent>
         <TabsContent value="checklist"><Soon icon={ListChecks}   title="Export checklist"        description="A per-buyer-country checklist of every document, declaration and signature required. Tick off what's done." /></TabsContent>
 
