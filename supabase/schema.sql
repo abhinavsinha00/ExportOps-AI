@@ -63,16 +63,18 @@ create policy "companies_own_all" on public.companies
 -- 3. subscriptions  (plan + trial state)
 -- ============================================================================
 create table if not exists public.subscriptions (
-  id                uuid primary key default uuid_generate_v4(),
-  user_id           uuid not null references auth.users(id) on delete cascade,
-  plan              text not null default 'free_trial',
-  status            text not null default 'active',
-  trial_started_at  timestamptz,
-  trial_ends_at     timestamptz,
-  shipments_quota   int  not null default 3,
-  documents_quota   int  not null default 10,
-  created_at        timestamptz not null default now(),
-  updated_at        timestamptz not null default now(),
+  id                     uuid primary key default uuid_generate_v4(),
+  user_id                uuid not null references auth.users(id) on delete cascade,
+  plan_name              text not null default 'free_trial',
+  status                 text not null default 'trialing',
+  current_period_start   timestamptz,
+  current_period_end     timestamptz,
+  shipments_quota        int  not null default 3,
+  documents_quota        int  not null default 10,
+  shipments_used         int  not null default 0,
+  documents_used         int  not null default 0,
+  created_at             timestamptz not null default now(),
+  updated_at             timestamptz not null default now(),
   unique(user_id)
 );
 alter table public.subscriptions enable row level security;
@@ -170,14 +172,16 @@ begin
   on conflict (id) do nothing;
 
   insert into public.subscriptions (
-    user_id, plan, status,
-    trial_started_at, trial_ends_at,
-    shipments_quota, documents_quota
+    user_id, plan_name, status,
+    current_period_start, current_period_end,
+    shipments_quota, documents_quota,
+    shipments_used, documents_used
   )
   values (
-    new.id, 'free_trial', 'active',
+    new.id, 'free_trial', 'trialing',
     now(), now() + interval '7 days',
-    3, 10
+    3, 10,
+    0, 0
   )
   on conflict (user_id) do nothing;
 
@@ -210,6 +214,12 @@ create trigger trg_profiles_updated      before update on public.profiles      f
 create trigger trg_companies_updated     before update on public.companies     for each row execute function public.set_updated_at();
 create trigger trg_subscriptions_updated before update on public.subscriptions for each row execute function public.set_updated_at();
 create trigger trg_shipments_updated     before update on public.shipments     for each row execute function public.set_updated_at();
+
+-- ============================================================================
+-- 9. Reload PostgREST schema cache so newly added columns are visible
+--    to the REST API immediately (otherwise PGRST204 errors can occur).
+-- ============================================================================
+notify pgrst, 'reload schema';
 
 -- ============================================================================
 -- Done.

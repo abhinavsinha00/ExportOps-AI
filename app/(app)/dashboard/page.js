@@ -17,23 +17,42 @@ export default async function DashboardPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null; // layout handles redirect
 
-  const [{ data: company }, { data: subscription }, { data: shipments }, { count: totalShipments }, { count: draftCount }, { count: needReviewCount }, { count: docUploadCount }] = await Promise.all([
+  const [{ data: company }, { data: subscription }, { data: shipments }, { count: totalShipments }, { count: draftCount }, { count: needReviewCount }] = await Promise.all([
     supabase.from('companies').select('*').eq('user_id', user.id).maybeSingle(),
     supabase.from('subscriptions').select('*').eq('user_id', user.id).maybeSingle(),
     supabase.from('shipments').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5),
     supabase.from('shipments').select('*', { count: 'exact', head: true }).eq('user_id', user.id),
     supabase.from('shipments').select('*', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'Draft'),
     supabase.from('shipments').select('*', { count: 'exact', head: true }).eq('user_id', user.id).eq('status', 'Extraction Completed'),
-    supabase.from('usage_events').select('*', { count: 'exact', head: true }).eq('user_id', user.id).eq('event_type', 'document_uploaded'),
   ]);
 
-  const plan = PLANS[subscription?.plan || 'free_trial'];
-  const trialDaysLeft = subscription?.trial_ends_at
-    ? Math.max(0, differenceInDays(new Date(subscription.trial_ends_at), new Date()))
+  const planKey = subscription?.plan_name || 'free_trial';
+  const plan = PLANS[planKey] || PLANS.free_trial;
+
+  const periodEnd = subscription?.current_period_end || null;
+  const trialDaysLeft = periodEnd
+    ? Math.max(0, differenceInDays(new Date(periodEnd), new Date()))
     : null;
 
-  const shipmentsUsed = totalShipments || 0;
-  const docsUsed = docUploadCount || 0;
+  // Prefer counter columns; fall back to live counts so the dashboard is
+  // still accurate if shipments_used hasn't been incremented yet.
+  const shipmentsUsed =
+    typeof subscription?.shipments_used === 'number'
+      ? subscription.shipments_used
+      : (totalShipments || 0);
+  const docsUsed =
+    typeof subscription?.documents_used === 'number'
+      ? subscription.documents_used
+      : 0;
+
+  const rawStatus = subscription?.status;
+  const statusLabel = rawStatus
+    ? rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1)
+    : 'Inactive';
+  const trialDaysDisplay = periodEnd ? trialDaysLeft : '—';
+  const trialEndsHint = periodEnd
+    ? `Ends ${format(new Date(periodEnd), 'd MMM yyyy')}`
+    : 'No trial';
 
   return (
     <div className="space-y-6">
@@ -70,8 +89,8 @@ export default async function DashboardPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Current plan"            value={plan.label} hint={subscription?.status === 'active' ? 'Active' : 'Inactive'} />
-        <StatCard label="Trial days left"         value={trialDaysLeft ?? '—'} hint={subscription?.trial_ends_at ? `Ends ${format(new Date(subscription.trial_ends_at), 'd MMM yyyy')}` : 'No trial'} />
+        <StatCard label="Current plan"            value={plan.label} hint={statusLabel} />
+        <StatCard label="Trial days left"         value={trialDaysDisplay} hint={trialEndsHint} />
         <StatCard label="Total shipments"         value={totalShipments || 0} hint="All-time" />
         <StatCard label="Drafts"                  value={draftCount || 0} hint="In progress" />
       </div>

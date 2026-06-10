@@ -1,12 +1,16 @@
-import { differenceInDays, parseISO } from 'date-fns';
+import { differenceInDays } from 'date-fns';
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export function TrialBanner({ subscription }) {
-  if (!subscription || subscription.plan !== 'free_trial') return null;
-  const endsAt = subscription.trial_ends_at ? new Date(subscription.trial_ends_at) : null;
-  if (!endsAt) return null;
+  if (!subscription) return null;
+  if (subscription.plan_name !== 'free_trial') return null;
+
+  const endsAtRaw = subscription.current_period_end;
+  if (!endsAtRaw) return null;
+
+  const endsAt = new Date(endsAtRaw);
   const days = Math.max(0, differenceInDays(endsAt, new Date()));
   const expired = days <= 0;
 
