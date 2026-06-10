@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -12,6 +13,7 @@ import {
   Sparkles,
   Copy,
   Printer,
+  Download,
   AlertTriangle,
   AlertCircle,
   Info,
@@ -456,30 +458,26 @@ export function GeneratedDocsTab({ shipment, initialDocuments = [], initialSourc
     }
   };
 
-  const printDoc = (doc) => {
+  const downloadDoc = (doc) => {
     try {
-      const w = window.open('', '_blank', 'noopener,noreferrer,width=900,height=1000');
-      if (!w) {
-        toast.error('Print/download not available — pop-up was blocked.');
-        return;
-      }
-      const safe = (s) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-      w.document.write(`
-<!doctype html><html><head><meta charset="utf-8"><title>${safe(doc.title)}</title>
-<style>
-  body { font: 13px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #0f172a; padding: 32px; }
-  .warn { background:#fffbeb; border:1px solid #fde68a; color:#78350f; padding:10px 12px; border-radius:6px; font-size:12px; margin-bottom:18px; }
-  pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; line-height:1.5; }
-</style></head><body>
-<div class="warn"><b>${safe(AI_WARNING)}</b><br/>${safe(DISCLAIMER)}</div>
-<h1 style="font-size:18px; margin:0 0 16px 0;">${safe(doc.title)}</h1>
-<pre>${safe(doc.content)}</pre>
-<script>window.onload=function(){window.print();};<\/script>
-</body></html>`);
-      w.document.close();
-      audit('document_printed', doc);
+      const safeName = (doc.title || doc.document_type || 'document')
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      const blob = new Blob([doc.content || ''], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = window.document.createElement('a');
+      a.href = url;
+      a.download = `${safeName}.txt`;
+      window.document.body.appendChild(a);
+      a.click();
+      window.document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success('Download started');
+      audit('document_downloaded', doc);
     } catch (e) {
-      toast.error('Print/download not available');
+      toast.error('Download not available in this browser');
     }
   };
 
@@ -551,8 +549,13 @@ export function GeneratedDocsTab({ shipment, initialDocuments = [], initialSourc
                     <Button size="sm" variant="outline" onClick={() => copyDoc(d)} className="border-slate-300">
                       <Copy className="h-4 w-4 mr-1.5" /> Copy
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => printDoc(d)} className="border-slate-300">
-                      <Printer className="h-4 w-4 mr-1.5" /> Print / download
+                    <Button size="sm" variant="outline" onClick={() => downloadDoc(d)} className="border-slate-300">
+                      <Download className="h-4 w-4 mr-1.5" /> Download .txt
+                    </Button>
+                    <Button asChild size="sm" className="bg-slate-900 hover:bg-slate-800">
+                      <Link href={`/shipments/${shipment.id}/generated-docs/${d.id}`}>
+                        <Printer className="h-4 w-4 mr-1.5" /> Open & print
+                      </Link>
                     </Button>
                   </div>
                   {renderDocument(d)}

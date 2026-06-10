@@ -35,3 +35,26 @@
     font-feature-settings: 'cv11', 'ss01';
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Print styles: keep only the printable document visible.
+   The app chrome (sidebar, trial banner, action buttons, tabs) is hidden
+   via the `print:hidden` Tailwind modifier on those elements; this block
+   handles global resets only.
+--------------------------------------------------------------------------- */
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  body * {
+    box-shadow: none !important;
+  }
+  .print-area {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  @page {
+    margin: 16mm;
+  }
+}

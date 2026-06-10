@@ -26,7 +26,7 @@ export function SidebarNav({ planLabel, email }) {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white">
+    <aside className="hidden lg:flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white print:hidden">
       <div className="h-16 flex items-center gap-2 px-5 border-b border-slate-200">
         <div className="h-7 w-7 rounded-md bg-slate-900 flex items-center justify-center">
           <span className="text-white text-sm font-bold">E</span>

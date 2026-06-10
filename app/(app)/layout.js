@@ -56,11 +56,11 @@ export default async function AppLayout({ children }) {
     <div className="min-h-screen bg-slate-50 flex">
       <SidebarNav planLabel={planLabel} email={user.email} />
       <div className="flex-1 flex flex-col min-w-0">
-        <div className="px-6 md:px-10 pt-6 space-y-3">
+        <div className="px-6 md:px-10 pt-6 space-y-3 print:hidden">
           {!subscription && <TrialSetupPending error={setupError} />}
           <TrialBanner subscription={subscription} />
         </div>
-        <main className="flex-1 px-6 md:px-10 py-6">{children}</main>
+        <main className="flex-1 px-6 md:px-10 py-6 print:p-0">{children}</main>
       </div>
     </div>
   );
